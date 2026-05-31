@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>共享单车 · 数据挖掘分析系统</title>
+<script src="/static/echarts.min.js"></script>
+<style>
+/* ── 基础 ─────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#F5F7FA;--card:#FFF;--border:#E8ECF1;
+  --text:#1A1D26;--sub:#6B7280;--muted:#9CA3AF;
+  --blue:#3B82F6;--blue-light:#EFF6FF;--blue-dark:#1D4ED8;
+  --green:#10B981;--green-light:#ECFDF5;
+  --amber:#F59E0B;--amber-light:#FFFBEB;
+  --red:#EF4444;--purple:#8B5CF6;
+  --radius:12px;--radius-lg:16px;
+  --shadow:0 1px 3px rgba(0,0,0,.04),0 1px 2px rgba(0,0,0,.02);
+  --shadow-md:0 4px 12px rgba(0,0,0,.06),0 1px 3px rgba(0,0,0,.04);
+}
+html{font-size:15px;-webkit-font-smoothing:antialiased}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
+
+/* ── 顶栏 ─────────────────────────────────── */
+.header{background:linear-gradient(135deg,#0F172A 0%,#1E3A5F 50%,#1E40AF 100%);color:#fff;padding:40px 24px 32px;text-align:center;position:relative;overflow:hidden}
+.header::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 75% 20%,rgba(59,130,246,.2) 0%,transparent 50%),radial-gradient(ellipse at 25% 80%,rgba(16,185,129,.1) 0%,transparent 50%)}
+.header h1{font-size:1.6rem;font-weight:700;letter-spacing:-.02em;position:relative;z-index:1}
+.header p{font-size:.8rem;opacity:.6;margin-top:6px;position:relative;z-index:1;letter-spacing:.03em}
+
+/* ── 导航 ─────────────────────────────────── */
+.nav-wrap{background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.nav{max-width:1100px;margin:0 auto;display:flex;gap:4px;padding:10px 20px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.nav button{flex-shrink:0;padding:9px 20px;border:1.5px solid transparent;background:none;color:var(--sub);font-size:.82rem;font-weight:500;border-radius:24px;cursor:pointer;transition:all .2s;font-family:inherit;white-space:nowrap;position:relative}
+.nav button:hover{color:var(--blue);background:var(--blue-light);border-color:rgba(59,130,246,.15)}
+.nav button.active{color:#fff;background:var(--blue);border-color:var(--blue);box-shadow:0 2px 8px rgba(59,130,246,.3)}
+
+/* ── 主体 ─────────────────────────────────── */
+.main{max-width:1100px;margin:0 auto;padding:24px 20px 48px;width:100%;flex:1}
+
+/* ── 卡片 ─────────────────────────────────── */
+.card{background:var(--card);border-radius:var(--radius-lg);padding:28px;box-shadow:var(--shadow);border:1px solid var(--border);margin-bottom:20px;animation:fadeUp .35s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+.card-title{font-size:1.1rem;font-weight:700;color:var(--text);margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:"";width:4px;height:18px;background:var(--blue);border-radius:3px;flex-shrink:0}
+
+/* ── KPI 网格 ─────────────────────────────── */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:var(--bg);border-radius:var(--radius);padding:16px 14px;border:1px solid var(--border);transition:all .2s}
+.kpi:hover{border-color:var(--blue);box-shadow:var(--shadow-md);transform:translateY(-2px)}
+.kpi .icon{font-size:1.1rem;margin-bottom:6px}
+.kpi .val{font-size:1.4rem;font-weight:700;color:var(--blue);line-height:1.2}
+.kpi .lbl{font-size:.72rem;color:var(--muted);margin-top:4px}
+
+/* ── 图表容器 ─────────────────────────────── */
+.chart{width:100%;height:380px;margin:8px 0}
+.chart-sm{height:320px}
+.row{display:flex;gap:16px;margin:8px 0}
+.row>*{flex:1;min-width:0}
+
+/* ── 提示条 ───────────────────────────────── */
+.tip{background:var(--green-light);border:1px solid #A7F3D0;border-left:4px solid var(--green);border-radius:var(--radius);padding:14px 18px;margin-top:16px;font-size:.8rem;color:#065F46;line-height:1.7}
+.tip::before{content:"💡 ";font-weight:600}
+
+/* ── 加载 / 错误 ──────────────────────────── */
+.status{display:flex;align-items:center;justify-content:center;height:240px;color:var(--muted);font-size:.88rem;gap:10px}
+.spinner{width:24px;height:24px;border:2.5px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status.err{color:var(--red)}
+
+/* ── 页脚 ─────────────────────────────────── */
+.footer{text-align:center;padding:20px;color:var(--muted);font-size:.7rem;border-top:1px solid var(--border);background:var(--card)}
+
+/* ── 响应式 ───────────────────────────────── */
+@media(max-width:768px){
+  .header{padding:28px 16px 24px}
+  .header h1{font-size:1.3rem}
+  .nav{gap:3px;padding:8px 12px}
+  .nav button{padding:8px 14px;font-size:.76rem}
+  .main{padding:16px 12px 36px}
+  .card{padding:20px 16px}
+  .row{flex-direction:column}
+  .chart{height:320px}
+  .chart-sm{height:280px}
+}
+@media(max-width:480px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .kpi .val{font-size:1.15rem}
+}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <h1>🚲 共享单车出行与绿色生活方式</h1>
+  <p>Capital Bikeshare · Washington D.C. 2011–2012 · 数据挖掘分析</p>
+</header>
+
+<nav class="nav-wrap">
+  <div class="nav" id="nav">
+    <button class="active" data-tab="t1">工作日 vs 节假日</button>
+    <button data-tab="t2">回归与分类</button>
+    <button data-tab="t3">聚类分析</button>
+    <button data-tab="t4">碳减排估算</button>
+  </div>
+</nav>
+
+<main class="main" id="app"></main>
+
+<footer class="footer">
+  参考文献 · Fanaee-T &amp; Gama (2013) · Capital Bikeshare System Data
+</footer>
+
+<script>
+/* ── 工具 ─────────────────────────────────── */
+var $ = function(id){return document.getElementById(id)};
+var C = [];
+function initE(id){
+  if(typeof echarts==='undefined') throw new Error('echarts');
+  var c=echarts.init($(id));C.push(c);return c;
+}
+function dispose(){
+  C.forEach(function(c){try{c.dispose()}catch(e){}});
+  C=[];
+}
+
+/* ── 数据缓存 ─────────────────────────────── */
+var cache={};
+function api(t){
+  if(cache[t]) return Promise.resolve(cache[t]);
+  return fetch('/api/'+t).then(function(r){
+    if(!r.ok) throw Error('api');
+    return r.json();
+  }).then(function(d){cache[t]=d;return d});
+}
+
+/* ── 渲染 ─────────────────────────────────── */
+var app=$('app');
+function render(tab){
+  app.innerHTML='<div class="status"><div class="spinner"></div>加载数据…</div>';
+  api(tab).then(function(d){
+    dispose();
+    ({t1:r1,t2:r2,t3:r3,t4:r4})[tab](d);
+  }).catch(function(e){
+    var msg=e.message==='echarts'
+      ?'图表库加载失败，请刷新页面'
+      :'数据加载失败，请确认服务器已运行 (python app.py)';
+    app.innerHTML='<div class="status err">⚠ '+msg+'</div>';
+  });
+}
+
+/* ── 任务一 ───────────────────────────────── */
+function r1(d){
+  app.innerHTML=
+  '<div class="card">'+
+    '<div class="card-title">工作日与节假日骑行模式对比</div>'+
+    '<div class="kpis">'+
+      kpi('📊',d.workday_mean,'工作日均骑行量')+
+      kpi('🏖️',d.nonworkday_mean,'非工作日均骑行量')+
+      kpi('📅',d.workday_count,'工作日天数')+
+      kpi('🌿',d.nonworkday_count,'非工作日天数')+
+    '</div>'+
+    '<div id="c1" class="chart"></div>'+
+    '<div class="tip">工作日呈早晚高峰双峰模式（7–9时、16–19时），典型通勤特征；非工作日呈午后单峰模式（10–17时），体现休闲骑行特征。</div>'+
+  '</div>';
+
+  initE('c1').setOption({
+    title:{text:'24小时平均骑行模式',left:'center',textStyle:{fontSize:14,fontWeight:600,color:'#1A1D26'}},
+    tooltip:{trigger:'axis'},
+    legend:{data:['工作日·总','非工作日·总','工作日·注册','非工作日·注册','工作日·临时','非工作日·临时'],bottom:0,textStyle:{fontSize:10}},
+    grid:{left:50,right:24,top:50,bottom:55},
+    xAxis:{type:'category',data:d.hours,name:'时',axisLabel:{fontSize:11}},
+    yAxis:{type:'value',name:'骑行量',axisLabel:{fontSize:11}},
+    color:['#3B82F6','#F59E0B','#10B981','#34D399','#EF4444','#F97316'],
+    series:[
+      line('工作日·总',d.hourly_cnt_work,2.5),
+      line('非工作日·总',d.hourly_cnt_nonwork,2.5,'dashed'),
+      line('工作日·注册',d.hourly_reg_work,1.5),
+      line('非工作日·注册',d.hourly_reg_nonwork,1.5,'dashed'),
+      line('工作日·临时',d.hourly_cas_work,1.5),
+      line('非工作日·临时',d.hourly_cas_nonwork,1.5,'dashed')
+    ]
+  });
+}
+
+/* ── 任务二 ───────────────────────────────── */
+function r2(d){
+  app.innerHTML=
+  '<div class="card">'+
+    '<div class="card-title">天气 / 温湿度对骑行量的影响</div>'+
+    '<div id="c2a" class="chart"></div>'+
+    '<div id="c2b" class="chart"></div>'+
+    '<div class="row">'+
+      '<div id="c2c" class="chart chart-sm"></div>'+
+      '<div id="c2d" class="chart chart-sm"></div>'+
+    '</div>'+
+    '<div class="tip">温度是影响骑行量最重要的正向因子（r='+d.corr_matrix[0][6]+'），湿度和恶劣天气显著抑制骑行。</div>'+
+  '</div>';
+
+  // 热力图
+  var hm=[];
+  for(var i=0;i<d.corr_matrix.length;i++)
+    for(var j=0;j<d.corr_matrix[i].length;j++)
+      hm.push([j,i,d.corr_matrix[i][j]]);
+
+  initE('c2a').setOption({
+    title:{text:'环境因素与骑行量相关系数矩阵',left:'center',textStyle:{fontSize:14,fontWeight:600,color:'#1A1D26'}},
+    tooltip:{formatter:function(p){return d.corr_labels[p.data[1]]+' vs '+d.corr_labels[p.data[0]]+': '+p.data[2].toFixed(3)}},
+    grid:{left:80,right:24,top:45,bottom:60},
+    xAxis:{type:'category',data:d.corr_labels,axisLabel:{fontSize:10}},
+    yAxis:{type:'category',data:d.corr_labels,axisLabel:{fontSize:10}},
+    visualMap:{min:-1,max:1,calculable:true,orient:'horizontal',left:'center',bottom:0,inRange:{color:['#1E40AF','#F8FAFC','#F59E0B']}},
+    series:[{type:'heatmap',data:hm,label:{show:true,fontSize:10,formatter:function(p){return p.data[2].toFixed(2)}},emphasis:{itemStyle:{shadowBlur:6}}}]
+  });
+
+  // 散点
+  initE('c2b').setOption({
+    title:{text:'温度 vs 日骑行量',left:'center',textStyle:{fontSize:14,fontWeight:600,color:'#1A1D26'}},
+    tooltip:{trigger:'item',formatter:function(p){return '温度 '+p.data[0]+'°C · 骑行量 '+p.data[1]}},
+    grid:{left:60,right:24,top:45,bottom:40},
+    xAxis:{name:'温度 (°C)',axisLabel:{fontSize:11}},
+    yAxis:{name:'骑行量',axisLabel:{fontSize:11}},
+    series:[{type:'scatter',data:d.temp_scatter,symbolSize:5,itemStyle:{color:'#3B82F6',opacity:.4}}]
+  });
+
+  // 天气柱状
+  initE('c2c').setOption({
+    title:{text:'天气 vs 平均骑行量',left:'center',textStyle:{fontSize:13,fontWeight:600,color:'#1A1D26'}},
+    grid:{left:50,right:12,top:40,bottom:32},
+    xAxis:{type:'category',data:d.weather_labels,axisLabel:{fontSize:10}},
+    yAxis:{type:'value',name:'骑行量',nameTextStyle:{fontSize:10},axisLabel:{fontSize:10}},
+    series:[{type:'bar',data:d.weather_means,itemStyle:{color:'#10B981',borderRadius:[4,4,0,0]},barWidth:'45%',label:{show:true,position:'top',fontSize:10}}]
+  });
+
+  // 季节柱状
+  initE('c2d').setOption({
+    title:{text:'季节 vs 平均骑行量',left:'center',textStyle:{fontSize:13,fontWeight:600,color:'#1A1D26'}},
+    grid:{left:50,right:12,top:40,bottom:32},
+    xAxis:{type:'category',data:d.season_labels,axisLabel:{fontSize:10}},
+    yAxis:{type:'value',name:'骑行量',nameTextStyle:{fontSize:10},axisLabel:{fontSize:10}},
+    series:[{type:'bar',data:d.season_means,itemStyle:{color:'#F59E0B',borderRadius:[4,4,0,0]},barWidth:'45%',label:{show:true,position:'top',fontSize:10}}]
+  });
+}
+
+/* ── 任务三 ───────────────────────────────── */
+function r3(d){
+  app.innerHTML=
+  '<div class="card">'+
+    '<div class="card-title">用户类型时序行为聚类分析</div>'+
+    '<h3 style="font-size:.9rem;font-weight:600;color:#1A1D26;margin:0 0 6px">临时用户聚类中心（K=3）</h3>'+
+    '<div id="c3a" class="chart"></div>'+
+    '<h3 style="font-size:.9rem;font-weight:600;color:#1A1D26;margin:8px 0 6px">注册用户聚类中心（K=3）</h3>'+
+    '<div id="c3b" class="chart"></div>'+
+    '<div class="tip">注册用户可清晰聚类为「工作日通勤型」（双峰）和「周末休闲型」（单峰），临时用户行为分布较均匀。</div>'+
+  '</div>';
+
+  var colors=['#3B82F6','#F59E0B','#10B981'];
+
+  function bar3(id,title,centers,sizes){
+    initE(id).setOption({
+      title:{text:title,left:'center',textStyle:{fontSize:13,fontWeight:600,color:'#1A1D26'}},
+      tooltip:{trigger:'axis'},
+      legend:{bottom:0,textStyle:{fontSize:10}},
+      grid:{left:55,right:16,top:45,bottom:45},
+      xAxis:{type:'category',data:d.hours,name:'时',axisLabel:{fontSize:10}},
+      yAxis:{type:'value',name:'占比 (%)',axisLabel:{fontSize:10}},
+      color:colors,
+      series:centers.map(function(c,i){
+        return {name:'簇 '+i+' (n='+sizes[i]+')',type:'bar',data:c.map(function(v){return +(v*100).toFixed(1)}),barGap:'15%'};
+      })
+    });
+  }
+
+  bar3('c3a','临时用户聚类中心（24小时骑行占比 %）',d.casual_centers,d.casual_sizes);
+  bar3('c3b','注册用户聚类中心（24小时骑行占比 %）',d.registered_centers,d.registered_sizes);
+}
+
+/* ── 任务四 ───────────────────────────────── */
+function r4(d){
+  app.innerHTML=
+  '<div class="card">'+
+    '<div class="card-title">共享单车碳减排量化估算</div>'+
+    '<div class="kpis">'+
+      kpi('🚲',d.total_trips.toLocaleString(),'总骑行次数')+
+      kpi('🚗',d.co2_car_ton+' 吨','替代汽车碳减排')+
+      kpi('🚌',d.co2_bus_ton+' 吨','替代公交碳减排')+
+      kpi('🌳',d.trees_car.toLocaleString()+' 棵','等效植树')+
+    '</div>'+
+    '<div id="c4a" class="chart"></div>'+
+    '<div id="c4b" class="chart"></div>'+
+    '<div class="tip">共享单车具有显著碳减排效益，是实现"双碳"目标、推动绿色低碳生活的有效途径。</div>'+
+  '</div>';
+
+  initE('c4a').setOption({
+    title:{text:'月度骑行量与碳减排趋势',left:'center',textStyle:{fontSize:14,fontWeight:600,color:'#1A1D26'}},
+    tooltip:{trigger:'axis'},
+    legend:{data:['月骑行量','碳减排 (kg CO₂)'],bottom:0,textStyle:{fontSize:10}},
+    grid:{left:55,right:55,top:45,bottom:65},
+    xAxis:{type:'category',data:d.months,axisLabel:{rotate:45,fontSize:10}},
+    yAxis:[
+      {type:'value',name:'骑行量',axisLabel:{fontSize:10},nameTextStyle:{fontSize:10}},
+      {type:'value',name:'碳减排 (kg CO₂)',position:'right',axisLabel:{fontSize:10},nameTextStyle:{fontSize:10}}
+    ],
+    series:[
+      {name:'月骑行量',type:'bar',data:d.monthly_trips,itemStyle:{color:'#3B82F6',borderRadius:[4,4,0,0]},yAxisIndex:0,barWidth:'55%'},
+      {name:'碳减排 (kg CO₂)',type:'line',data:d.monthly_co2,yAxisIndex:1,lineStyle:{width:2.5,color:'#10B981'},itemStyle:{color:'#10B981'},symbol:'circle',symbolSize:4,smooth:true}
+    ]
+  });
+
+  initE('c4b').setOption({
+    title:{text:'各季节碳减排贡献占比',left:'center',textStyle:{fontSize:14,fontWeight:600,color:'#1A1D26'}},
+    tooltip:{trigger:'item',formatter:'{b}: {c} kg ({d}%)'},
+    series:[{
+      type:'pie',radius:['40%','68%'],center:['50%','55%'],
+      data:[
+        {value:d.season_co2[0],name:'春',itemStyle:{color:'#10B981'}},
+        {value:d.season_co2[1],name:'夏',itemStyle:{color:'#F59E0B'}},
+        {value:d.season_co2[2],name:'秋',itemStyle:{color:'#EF4444'}},
+        {value:d.season_co2[3],name:'冬',itemStyle:{color:'#3B82F6'}}
+      ],
+      label:{formatter:'{b}\n{d}%',fontSize:11},
+      emphasis:{label:{fontSize:15,fontWeight:'bold'}}
+    }]
+  });
+}
+
+/* ── 公共组件 ─────────────────────────────── */
+function kpi(icon,val,lbl){
+  return '<div class="kpi"><div class="icon">'+icon+'</div><div class="val">'+val+'</div><div class="lbl">'+lbl+'</div></div>';
+}
+function line(name,data,w,lt){
+  return {name:name,type:'line',data:data,lineStyle:{width:w,type:lt||'solid'},symbol:'none',smooth:true};
+}
+
+/* ── 事件绑定 ─────────────────────────────── */
+$('nav').addEventListener('click',function(e){
+  var b=e.target.closest('button');
+  if(!b) return;
+  $('nav').querySelectorAll('button').forEach(function(x){x.classList.remove('active')});
+  b.classList.add('active');
+  render(b.dataset.tab);
+});
+
+/* ── 窗口缩放 ─────────────────────────────── */
+window.addEventListener('resize',function(){
+  C.forEach(function(c){try{c.resize()}catch(e){}});
+});
+
+/* ── 初始加载 ─────────────────────────────── */
+render('t1');
+</script>
+</body>
+</html>
